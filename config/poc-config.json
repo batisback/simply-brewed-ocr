@@ -1,0 +1,78 @@
+{
+  "_note": "Proof-of-concept configuration. Branches and bank accounts below are PLACEHOLDERS: replace them with real data before testing account verification. In Phase 2 these move into database tables.",
+  "dateOrder": "MDY",
+  "branches": [
+    { "code": "T3", "name": "Branch T3" },
+    { "code": "T1", "name": "Branch T1" },
+    { "code": "T2", "name": "Branch T2" }
+  ],
+  "shifts": [
+    { "code": "AM", "name": "AM shift" },
+    { "code": "PM", "name": "PM shift" }
+  ],
+  "bankAccounts": [
+    { "id": "bdo-main", "bank": "BDO", "number": "000000000000", "holder": "Simply Brewed (placeholder)", "branches": ["T1", "T2", "T3"], "active": true },
+    { "id": "secb-main", "bank": "SECURITY_BANK", "number": "0000000000000", "holder": "Simply Brewed (placeholder)", "branches": ["T1", "T2", "T3"], "active": true }
+  ],
+  "eos": {
+    "_fieldsNote": "Label synonyms as written on the current end-of-shift report. Longer labels win over shorter ones (e.g. 'GCash' is never read as 'Cash').",
+    "fields": {
+      "cash": ["cash sales", "cash"],
+      "gcash": ["gcash sales", "gcash", "g-cash", "g cash"],
+      "mealStubs": ["meal stubs", "meal stub", "stubs", "stub"],
+      "otherPayments": ["other payments", "others", "maya", "card"],
+      "expenses": ["total expenses", "expenses", "expense", "exp"],
+      "totalSales": ["total sales", "total"],
+      "cashbox": ["cashbox", "cash box", "cash on hand", "change fund"]
+    },
+    "labels": {
+      "cash": "Cash sales",
+      "gcash": "GCash sales",
+      "mealStubs": "Meal stubs",
+      "otherPayments": "Other payments",
+      "expenses": "Expenses",
+      "totalSales": "Total reported sales",
+      "cashbox": "Cashbox balance"
+    },
+    "requiredFields": ["cash", "gcash", "expenses", "totalSales"],
+    "optionalFields": ["mealStubs", "otherPayments", "cashbox"],
+    "_formulaNote": "ASSUMED accounting rule (matches the T3 sample: 5,100 + 3,903 + 85 = 9,088). Confirm with accounting.",
+    "totalFormula": { "totalField": "totalSales", "add": ["cash", "gcash", "mealStubs", "otherPayments", "expenses"], "subtract": [] },
+    "expectedDepositFormula": { "add": ["cash"], "subtract": [] },
+    "minWordConfidence": 0.6,
+    "maxAmountCentavos": 50000000
+  },
+  "deposit": {
+    "minWordConfidence": 0.7,
+    "maxAmountCentavos": 50000000,
+    "maxLagDays": 7,
+    "requireAccountMatch": false
+  },
+  "reconciliation": {
+    "toleranceCentavos": 0
+  },
+  "depositSchedule": {
+    "_note": "Deadline = Nth bank business day after the shift date, at cutoffTime (Manila). 0 = same day. Weekdays: 0=Sunday.",
+    "businessDaysAfterShift": { "AM": 0, "PM": 1, "default": 1 },
+    "cutoffTime": "15:00",
+    "closedWeekdays": [0],
+    "_holidaysNote": "Example list only - verify against the official proclamation each year.",
+    "holidays": ["2026-11-30", "2026-12-08", "2026-12-24", "2026-12-25", "2026-12-30", "2026-12-31", "2027-01-01"],
+    "branchOverrides": {}
+  },
+  "imageQuality": {
+    "_note": "UNCALIBRATED starting values. Use the metrics shown in the PoC on real good and bad photos to tune these.",
+    "maxUploadEdgePx": 2000,
+    "jpegQuality": 0.88,
+    "minShortEdgePx": 800,
+    "sharpnessReject": 15,
+    "sharpnessWarn": 40,
+    "brightnessMin": 60,
+    "brightnessMax": 240,
+    "glareWarnPct": 8,
+    "edgePaperWarnPct": 85
+  },
+  "duplicates": {
+    "dhashThreshold": 4
+  }
+}

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Simply Brewed OCR Test</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">Simply Brewed</div>
+    <div class="sub">OCR proof of concept · Phase 1</div>
+  </header>
+
+  <main>
+    <div id="keyWarning" class="banner warn" hidden>
+      Google Vision key not configured on the server. Photos cannot be OCR'd; use <b>saved Vision JSON</b> or <b>paste OCR text</b> below.
+    </div>
+
+    <section class="card">
+      <div class="seg" role="tablist">
+        <button type="button" data-doc="eos" class="active">End-of-shift report</button>
+        <button type="button" data-doc="deposit">Bank deposit slip</button>
+      </div>
+
+      <form id="form">
+        <div class="grid3">
+          <label>Branch<select id="branch" required></select></label>
+          <label><span id="dateLabel">Shift date</span><input type="date" id="shiftDate" required></label>
+          <label>Shift<select id="shift" required></select></label>
+        </div>
+        <p class="hint" id="depositHint" hidden>Select the <b>original shift</b> this cash came from, not the day you went to the bank.</p>
+
+        <div class="photoButtons">
+          <label class="btn primary">Take photo<input type="file" id="camera" accept="image/*" capture="environment" hidden></label>
+          <label class="btn">Upload existing photo<input type="file" id="upload" accept="image/*" hidden></label>
+        </div>
+
+        <div id="preview" class="preview" hidden>
+          <img id="previewImg" alt="Photo preview">
+          <div>
+            <div id="qualityVerdict" class="chip"></div>
+            <ul id="qualityIssues" class="issues"></ul>
+            <table class="kv small" id="qualityMetrics"></table>
+          </div>
+        </div>
+
+        <details class="adv">
+          <summary>Test options (no OCR cost)</summary>
+          <label>Saved Vision API response (.json)<input type="file" id="visionFile" accept=".json,application/json"></label>
+          <label>…or paste OCR text<textarea id="ocrText" rows="6" placeholder="Paste text from Google's Vision demo here"></textarea></label>
+          <label class="check"><input type="checkbox" id="force"> Send to OCR even if the photo check fails</label>
+          <label class="check"><input type="checkbox" id="replace"> Replace an existing submission for this shift (test mode only)</label>
+        </details>
+
+        <button type="submit" class="btn primary wide" id="submitBtn">Submit for OCR</button>
+      </form>
+    </section>
+
+    <section class="card" id="resultCard" hidden>
+      <div id="outcome" class="banner"></div>
+      <ul id="issues" class="issues"></ul>
+      <div class="compare">
+        <img id="resultImg" alt="Submitted photo" hidden>
+        <div id="extracted"></div>
+      </div>
+      <div id="recon"></div>
+      <details><summary>OCR rows (rebuilt from word positions)</summary><pre id="rows"></pre></details>
+      <details><summary>Raw OCR text</summary><pre id="rawText"></pre></details>
+      <details id="truthBox"><summary>Save ground truth for accuracy testing</summary>
+        <p class="hint">Correct any wrong values to what the document actually says (leave blank if not on the document), then save. <code>npm run evaluate</code> uses these to measure accuracy.</p>
+        <form id="truthForm"></form>
+      </details>
+    </section>
+
+    <section class="card">
+      <div class="row-between">
+        <h2>Shift records</h2>
+        <div><button type="button" class="btn small" id="refresh">Refresh</button> <button type="button" class="btn small danger" id="reset">Clear test data</button></div>
+      </div>
+      <div class="tableWrap"><table class="records" id="records"></table></div>
+    </section>
+  </main>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
