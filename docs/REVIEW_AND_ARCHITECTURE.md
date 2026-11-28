@@ -8,7 +8,7 @@ Prepared 28 Nov 2026. This covers items 1–6 of Section 15 of the brief. Item 7
 
 * The requirements are sound and the scope is the right size. The hard part is not the app. It is **reliably reading a validated amount from a phone photo and never approving a wrong one**. That is why Phase 1 comes first.
 * **Recommended stack:** a mobile web app (PWA) on free static hosting, **Supabase Pro** (Postgres, auth, private storage, server functions), and **Google Cloud Vision**. Estimated cost: **about US$30/month at 30 branches** and **about US$130–160/month at 500 branches**.
-* **Decisions needed before Phase 2.** The most important is **§2.1 (combined deposits)**: the brief's one-slip-per-shift model probably does not match how branches actually deposit on weekends and holidays.
+* The main design decisions are now made (§2). The remaining open questions are listed at the end of this document.
 
 ---
 
@@ -16,40 +16,39 @@ Prepared 28 Nov 2026. This covers items 1–6 of Section 15 of the brief. Item 7
 
 Ordered by impact. Items marked ⚠ affect the database design and must be settled before Phase 2.
 
-### 2.1 ⚠ One deposit covering several shifts, or one shift split across deposits
-The brief assumes one slip per shift and wants a slip used for two shifts treated as a duplicate. In practice, when the bank is closed (Sunday, holidays), staff will often deposit Saturday PM, Sunday AM and Sunday PM together on Monday. They may also deposit the AM and PM cash in one trip.
-**Decide one of:**
-* **(a) Policy:** one deposit transaction per shift, always. This is simplest and keeps the current design. Staff make several deposit transactions at the counter.
-* **(b) Allow allocations:** one slip can cover several shifts. Its amount must equal the sum of their expected deposits. This needs a `deposit_allocations` table. The schema in `docs/schema.sql` is ready for it, but the PoC implements (a).
-Also decide whether a shift's cash may be split across two slips (for example, a coin deposit and a note deposit).
+### Decisions made (28 Nov 2026)
+| Topic | Decision | Effect on the design |
+|---|---|---|
+| Combined deposits | **Never allowed.** Always one deposit slip per shift. | Keep the 1:1 model. A slip that appears for a second shift is a duplicate. |
+| Accounting rule | Check total cash, GCash, meal stubs and expenses. The deposit must equal the **Cash** on that shift's report. | Total = Cash + GCash + Meal stubs + Expenses; expected deposit = Cash. Both samples balance (T3: 5,100 + 3,903 + 85 = 9,088; CP360: 10,727 + 4,210 = 14,937). |
+| Cashbox balance | Disregarded. A new cashbox is only released after the previous one is deposited. | Field removed. |
+| Staff logins | Not now. Jibble remains the attendance record. | One login **per cart** instead of per person. Branch restriction and "submitted by" still work at cart level. |
+| New or changed bank formats | Must be manageable inside the app. | Built: the **Bank formats** page (see §6). |
 
-### 2.2 ⚠ Accounting rule for the end-of-shift report
-The PoC assumes **Total sales = Cash + GCash + Meal stubs + Other + Expenses**, and **Expected deposit = Cash**. This matches the T3 sample: 5,100 + 3,903 + 85 = 9,088, with ₱5,100 deposited. Please confirm:
-* Is "Cash" already net of expenses paid from the drawer? (The sample suggests yes.)
-* How do the **change fund / cashbox balance** and any cash shortage or overage enter the formula?
-* Is any **tolerance** allowed? The PoC uses ₱0.00.
-These rules are configuration (`config/poc-config.json → eos`), not code.
+### Learned from the CP360 report photo
+* Branches are carts (codes like **CP360**), labelled "Cart:" on the report.
+* The same words appear several times on the form ("Total:" appears four times), so figures are read from the **Summary box**. They are then **cross-checked** against the Cash Count total and the Gcash Total line. A disagreement goes to review.
+* A "—" in Stubs or Expense means zero.
+* **The deposit account depends on the shift's weekday:** Sat–Thu shifts go to Security Bank (SB Co Cafe Corp); Fri shifts go to BDO. A slip to the wrong bank or account for that shift's weekday gets the status "Incorrect bank account".
+* Today's photos include cash, a cash-count sheet, an invoice and the report in one frame, with a timestamp-camera watermark. The app asks for one document per photo. A deposit photo that also shows the report is rejected for a retake, because the report's printed footer names both banks.
 
-### 2.3 ⚠ Staff identity on shared devices
-Branches often share one tablet. To record *who* submitted, each staff member needs their own login. Recommendation: username + PIN/password accounts that the administrator creates. Avoid SMS one-time passwords, which cost per message and need a paid SMS provider. Please confirm whether staff have their own phones.
-
-### 2.4 Deposit slip formats need real samples
+### Still open: deposit slip formats need real samples
 * BDO rules are built from the "Cash In: / PHP / Host accepted" sample. BDO **teller-validated slips and cash-deposit-machine receipts look different**, so both must be tested.
 * **Security Bank rules are placeholders.** The PoC sends every Security Bank slip to manual review until real validated slips are used to calibrate it. The same applies to any other bank.
 * Faint dot-matrix validation printing is the biggest accuracy risk. It may need a "photograph closer" instruction or a second close-up photo of the validation strip.
 
-### 2.5 Handwritten vs printed amounts
+### Handwritten vs printed amounts
 Google Vision does **not** label text as handwritten or printed. The PoC keeps them apart by trusting only amounts that follow **printed anchors** ("Cash In:", and "PHP" inside the validation block). It also requires **two printed readings that agree** before it auto-accepts. A handwritten "5100" with no anchor is ignored. This is deliberately conservative.
 
-### 2.6 End-of-shift report template
+### End-of-shift report template
 The template is under your control, which is the biggest accuracy lever available. Once Phase 1 shows where OCR struggles, consider:
 * Printed labels in a fixed order, with one boxed field per amount (digit "comb" boxes improve handwriting OCR a lot).
 * A pre-printed branch code on each branch's pads, and date and AM/PM boxes. Staff should *write* the shift, not circle AM or PM: a circle cannot be read by OCR.
 
-### 2.7 "Matched" is not proof that cash reached the bank
+### "Matched" is not proof that cash reached the bank
 As the brief notes, a matching photo is documentary reconciliation only. The cheapest real control is importing the **bank statement CSV** from BDO and Security Bank online banking (Phase 3+, no API cost). Each matched slip's amount, date and account would then be ticked against an actual credit.
 
-### 2.8 Other gaps
+### Other gaps
 | Topic | Recommendation |
 |---|---|
 | Overdue rules | Deadline = Nth bank business day after the shift, with a cut-off time; closed weekdays and holidays are configurable per branch. Default: AM shift same day, PM shift next business day by 15:00. Mall bank branches that open on Sundays can be set up as overrides. |
@@ -148,13 +147,26 @@ Built:
 3. Process them, save ground truth, and run `npm run evaluate`.
 4. Tune the label synonyms, bank anchors and photo-quality thresholds in `config/poc-config.json` (and `src/lib/banks.js` for bank rules).
 
-**Exit criteria:** at least 98% amount accuracy on clear documents, **0 incorrect auto-approvals**, and an acceptable automatic-acceptance rate. Also: decisions made on §2.1–2.3, and a template redesign if handwriting accuracy is the bottleneck.
+**Tip:** your Messenger history already holds months of report and slip photos, so the test set doesn't have to wait for new submissions.
+
+**Exit criteria:** at least 98% amount accuracy on clear documents, **0 incorrect auto-approvals**, and an acceptable automatic-acceptance rate. Also: a template redesign if handwriting accuracy is the bottleneck.
 
 ### Phase 2 – Minimum viable application · about 4–6 weeks part-time
-Supabase project with `docs/schema.sql`, staff logins and branch permissions, the two staff submission flows, the processing Edge Function (reusing `src/lib`), automatic linking and reconciliation, database-enforced duplicate prevention, an admin exceptions dashboard (filters, original photo side by side with extracted values), and manual review and correction with reasons. CSV export.
+Supabase project with `docs/schema.sql`, one login per cart plus admin logins, the two staff submission flows, the processing Edge Function (reusing `src/lib`), automatic linking and reconciliation, database-enforced duplicate prevention, an admin exceptions dashboard (filters, original photo side by side with extracted values), and manual review and correction with reasons. CSV export.
 
 ### Phase 3 – Production readiness · about 4 weeks
 Bank-account verification against assignments, overdue monitoring (pg_cron) with email alerts, Google Sheets export, bank statement CSV import (recommended), retention jobs, backup restore test, security review (row-level security tests, storage policies), load test simulating 500 branches, and calibration for remaining banks.
 
 ### Rollout
 Pilot with 2–3 branches. Run the app **in parallel** with the current Messenger process for 2–4 weeks and compare results daily. Expand only when the pilot meets the targets.
+
+---
+
+## 7. Open questions (not blocking Phase 1)
+1. **Deposit deadlines.** When must each shift be deposited? The current assumption is AM shift the same day, PM shift by 15:00 the next bank day, with Sundays and holidays skipped. Do any carts deposit at mall bank branches that open on Sundays?
+2. **Account schedule.** Do the Fri→BDO and Sat–Thu→Security Bank rules apply to every cart, and do they follow the **shift's** day even when a Friday PM shift is deposited on Saturday?
+3. **The "Sold to" invoice** in the photo: is it a charge or credit sale, or a supplier delivery? Does it ever change the cash that should be deposited?
+4. **"Audited" line on the summary:** who fills it in, and should the app ignore it or compare it?
+5. **Meal stubs:** a peso amount on the summary (assumed), or a count multiplied by a fixed value?
+6. **Cart list:** the codes of all active carts, and who should get admin or reviewer access.
+7. **Record retention:** how many years photos must be kept (to confirm with your accountant).

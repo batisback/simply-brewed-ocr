@@ -4,10 +4,13 @@
   "private": true,
   "description": "Phase 1 OCR proof of concept: end-of-shift reports and bank deposit slip reconciliation",
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node src/server.js",
     "test": "node --test test/*.test.js",
-    "evaluate": "node scripts/evaluate.js"
+    "evaluate": "node scripts/evaluate.js",
+    "build-site": "node scripts/build-site.js"
   }
 }

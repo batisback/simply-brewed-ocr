@@ -1,29 +1,96 @@
 {
-  "_note": "Proof-of-concept configuration. Branches and bank accounts below are PLACEHOLDERS: replace them with real data before testing account verification. In Phase 2 these move into database tables.",
+  "_note": "Proof-of-concept configuration. In Phase 2 branches, accounts and schedules move into database tables. Bank slip formats are in config/banks.json (editable in the app under 'Bank formats').",
   "dateOrder": "MDY",
   "branches": [
-    { "code": "T3", "name": "Branch T3" },
-    { "code": "T1", "name": "Branch T1" },
-    { "code": "T2", "name": "Branch T2" }
+    {
+      "code": "CP360",
+      "name": "Cart CP360"
+    },
+    {
+      "code": "T3",
+      "name": "Cart T3"
+    },
+    {
+      "code": "T1",
+      "name": "Cart T1 (placeholder)"
+    }
   ],
   "shifts": [
-    { "code": "AM", "name": "AM shift" },
-    { "code": "PM", "name": "PM shift" }
+    {
+      "code": "AM",
+      "name": "AM shift"
+    },
+    {
+      "code": "PM",
+      "name": "PM shift"
+    }
   ],
   "bankAccounts": [
-    { "id": "bdo-main", "bank": "BDO", "number": "000000000000", "holder": "Simply Brewed (placeholder)", "branches": ["T1", "T2", "T3"], "active": true },
-    { "id": "secb-main", "bank": "SECURITY_BANK", "number": "0000000000000", "holder": "Simply Brewed (placeholder)", "branches": ["T1", "T2", "T3"], "active": true }
+    {
+      "id": "secb-sbco",
+      "bank": "SECURITY_BANK",
+      "number": "1111111111111",
+      "holder": "SB Co Cafe Corp",
+      "branches": "*",
+      "shiftWeekdays": [
+        "sat",
+        "sun",
+        "mon",
+        "tue",
+        "wed",
+        "thu"
+      ],
+      "active": true,
+      "_note": "As printed on the end-of-shift report: 'Sat-Thu Shift Deposit to'. Weekday = weekday of the SHIFT, not of the deposit. EXAMPLE NUMBER: put the real account numbers in config/local.json (not committed)."
+    },
+    {
+      "id": "bdo-fri",
+      "bank": "BDO",
+      "number": "222222222222",
+      "holder": "BDO account for Friday shifts",
+      "branches": "*",
+      "shiftWeekdays": [
+        "fri"
+      ],
+      "active": true,
+      "_note": "As printed on the end-of-shift report: 'Fri Shift Deposit to'. EXAMPLE NUMBER: put the real account numbers in config/local.json (not committed)."
+    }
   ],
   "eos": {
     "_fieldsNote": "Label synonyms as written on the current end-of-shift report. Longer labels win over shorter ones (e.g. 'GCash' is never read as 'Cash').",
     "fields": {
-      "cash": ["cash sales", "cash"],
-      "gcash": ["gcash sales", "gcash", "g-cash", "g cash"],
-      "mealStubs": ["meal stubs", "meal stub", "stubs", "stub"],
-      "otherPayments": ["other payments", "others", "maya", "card"],
-      "expenses": ["total expenses", "expenses", "expense", "exp"],
-      "totalSales": ["total sales", "total"],
-      "cashbox": ["cashbox", "cash box", "cash on hand", "change fund"]
+      "cash": [
+        "cash sales",
+        "cash"
+      ],
+      "gcash": [
+        "gcash sales",
+        "gcash",
+        "g-cash",
+        "g cash"
+      ],
+      "mealStubs": [
+        "meal stubs",
+        "meal stub",
+        "stubs",
+        "stub"
+      ],
+      "otherPayments": [
+        "other payments",
+        "others",
+        "maya",
+        "card"
+      ],
+      "expenses": [
+        "total expenses",
+        "expenses",
+        "expense",
+        "exp"
+      ],
+      "totalSales": [
+        "total sales",
+        "total"
+      ]
     },
     "labels": {
       "cash": "Cash sales",
@@ -31,16 +98,70 @@
       "mealStubs": "Meal stubs",
       "otherPayments": "Other payments",
       "expenses": "Expenses",
-      "totalSales": "Total reported sales",
-      "cashbox": "Cashbox balance"
+      "totalSales": "Total reported sales"
     },
-    "requiredFields": ["cash", "gcash", "expenses", "totalSales"],
-    "optionalFields": ["mealStubs", "otherPayments", "cashbox"],
-    "_formulaNote": "ASSUMED accounting rule (matches the T3 sample: 5,100 + 3,903 + 85 = 9,088). Confirm with accounting.",
-    "totalFormula": { "totalField": "totalSales", "add": ["cash", "gcash", "mealStubs", "otherPayments", "expenses"], "subtract": [] },
-    "expectedDepositFormula": { "add": ["cash"], "subtract": [] },
+    "requiredFields": [
+      "cash",
+      "gcash",
+      "totalSales"
+    ],
+    "optionalFields": [
+      "mealStubs",
+      "otherPayments",
+      "expenses"
+    ],
+    "_formulaNote": "Total = Cash + GCash + Meal stubs + Other + Expenses (T3 sample 5,100+3,903+85=9,088; CP360 sample 10,727+4,210=14,937). Expected deposit = Cash on the report.",
+    "totalFormula": {
+      "totalField": "totalSales",
+      "add": [
+        "cash",
+        "gcash",
+        "mealStubs",
+        "otherPayments",
+        "expenses"
+      ],
+      "subtract": []
+    },
+    "expectedDepositFormula": {
+      "add": [
+        "cash"
+      ],
+      "subtract": []
+    },
     "minWordConfidence": 0.6,
-    "maxAmountCentavos": 50000000
+    "maxAmountCentavos": 50000000,
+    "_optionalNote": "Blank or '—' optional fields count as zero; this is safe because the total must still balance.",
+    "summaryRegion": {
+      "anchor": "summary",
+      "left": -3,
+      "right": 12,
+      "top": 0,
+      "bottom": 12,
+      "_note": "Area below the printed word 'Summary', in multiples of its text height. Calibrate with real Vision results."
+    },
+    "crossChecks": [
+      {
+        "field": "cash",
+        "name": "the Cash Count total",
+        "labels": [
+          "total"
+        ],
+        "region": {
+          "anchor": "cash count",
+          "left": -3,
+          "right": 16,
+          "top": 0,
+          "bottom": 13
+        }
+      },
+      {
+        "field": "gcash",
+        "name": "the Gcash Total line",
+        "labels": [
+          "gcash total"
+        ]
+      }
+    ]
   },
   "deposit": {
     "minWordConfidence": 0.7,
@@ -53,11 +174,25 @@
   },
   "depositSchedule": {
     "_note": "Deadline = Nth bank business day after the shift date, at cutoffTime (Manila). 0 = same day. Weekdays: 0=Sunday.",
-    "businessDaysAfterShift": { "AM": 0, "PM": 1, "default": 1 },
+    "businessDaysAfterShift": {
+      "AM": 0,
+      "PM": 1,
+      "default": 1
+    },
     "cutoffTime": "15:00",
-    "closedWeekdays": [0],
+    "closedWeekdays": [
+      0
+    ],
     "_holidaysNote": "Example list only - verify against the official proclamation each year.",
-    "holidays": ["2026-11-30", "2026-12-08", "2026-12-24", "2026-12-25", "2026-12-30", "2026-12-31", "2027-01-01"],
+    "holidays": [
+      "2026-11-30",
+      "2026-12-08",
+      "2026-12-24",
+      "2026-12-25",
+      "2026-12-30",
+      "2026-12-31",
+      "2027-01-01"
+    ],
     "branchOverrides": {}
   },
   "imageQuality": {
@@ -74,5 +209,9 @@
   },
   "duplicates": {
     "dhashThreshold": 4
+  },
+  "bankFormats": {
+    "minCalibrationSamples": 10,
+    "_note": "A bank format can only be marked calibrated after this many slips with saved ground truth, all read correctly."
   }
 }

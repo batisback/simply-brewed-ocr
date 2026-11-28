@@ -68,7 +68,11 @@ export function buildLayout(vision) {
     w.cy = (w.y0 + w.y1) / 2;
   }
 
-  // Group words into rows by vertical overlap.
+  return { text, source: 'geometry', skewDegrees: Math.round((angle * 180) / Math.PI), rows: groupRows(words), words };
+}
+
+/** Group positioned words into visual rows by vertical overlap. */
+export function groupRows(words) {
   const rows = [];
   for (const w of [...words].sort((a, b) => a.cy - b.cy)) {
     let best = null;
@@ -94,7 +98,7 @@ export function buildLayout(vision) {
   }
 
   const medianH = median(words.map((w) => w.h));
-  const outRows = rows
+  return rows
     .sort((a, b) => a.y0 - b.y0)
     .map((r) => {
       const ws = r.words.sort((a, b) => a.x0 - b.x0);
@@ -114,8 +118,55 @@ export function buildLayout(vision) {
         words: ws.map((w) => ({ text: w.text, conf: w.conf, x0: Math.round(w.x0), y0: Math.round(w.y0), x1: Math.round(w.x1), y1: Math.round(w.y1) })),
       };
     });
+}
 
-  return { text, source: 'geometry', skewDegrees: Math.round((angle * 180) / Math.PI), rows: outRows };
+const norm = (t) => t.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/**
+ * Restrict a layout to one area of the form, located relative to a printed
+ * anchor word, e.g. the "Summary" box. Distances are in multiples of the
+ * anchor's text height, so they do not depend on photo resolution.
+ *   spec: { anchor: 'summary', left: -2, right: 12, top: 0, bottom: 14 }
+ * With `invert: true`, returns everything OUTSIDE the area.
+ * Text-only layouts (no positions) fall back to whole rows after the anchor line.
+ */
+export function regionLayout(layout, spec, { invert = false } = {}) {
+  const tokens = spec.anchor.split(/\s+/).map(norm).filter(Boolean);
+  if (layout.source !== 'geometry') {
+    const idx = layout.rows.findIndex((r) => {
+      const words = r.text.split(/\s+/).map(norm);
+      return words.some((_, i) => tokens.every((t, k) => words[i + k] === t));
+    });
+    if (idx < 0) return { found: false, rows: invert ? layout.rows : [] };
+    const inside = new Set(layout.rows.map((_, i) => i).filter((i) => i > idx && i <= idx + (spec.textRows ?? 8)));
+    return { found: true, rows: layout.rows.filter((_, i) => inside.has(i) !== invert) };
+  }
+  // Find the anchor: consecutive words on one row matching the phrase.
+  let anchor = null;
+  const sorted = [...layout.words].sort((a, b) => a.cy - b.cy || a.x0 - b.x0);
+  for (const w of sorted) {
+    if (norm(w.text) !== tokens[0]) continue;
+    const seq = [w];
+    for (const t of tokens.slice(1)) {
+      const prev = seq[seq.length - 1];
+      const next = sorted.find((o) => norm(o.text) === t && o.x0 > prev.x0 && o.x0 - prev.x1 < 3 * prev.h && Math.abs(o.cy - prev.cy) < prev.h / 2);
+      if (!next) break;
+      seq.push(next);
+    }
+    if (seq.length === tokens.length) {
+      anchor = { x0: Math.min(...seq.map((s) => s.x0)), y0: Math.min(...seq.map((s) => s.y0)), y1: Math.max(...seq.map((s) => s.y1)), h: median(seq.map((s) => s.h)) };
+      break;
+    }
+  }
+  if (!anchor) return { found: false, rows: invert ? layout.rows : [] };
+  const h = anchor.h;
+  const box = { x0: anchor.x0 + spec.left * h, x1: anchor.x0 + spec.right * h, y0: anchor.y1 + spec.top * h, y1: anchor.y1 + spec.bottom * h };
+  const words = layout.words.filter((w) => {
+    const cx = (w.x0 + w.x1) / 2;
+    const inside = cx >= box.x0 && cx <= box.x1 && w.cy >= box.y0 && w.cy <= box.y1;
+    return inside !== invert;
+  });
+  return { found: true, rows: groupRows(words), box };
 }
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -135,7 +186,7 @@ export function labelRegex(label) {
  * synonyms. Longer labels are matched first so "GCash" and "Cash box" are not
  * mistaken for "Cash". Returns { field: [candidate, ...] }.
  */
-export function findLabelledAmounts(rows, fields, extractAmount) {
+export function findLabelledAmounts(rows, fields, extractAmount, options = {}) {
   const labels = [];
   for (const [field, synonyms] of Object.entries(fields)) {
     for (const label of synonyms) labels.push({ field, label, re: labelRegex(label) });
@@ -161,13 +212,13 @@ export function findLabelledAmounts(rows, fields, extractAmount) {
     const matches = rowMatches[ri];
     matches.forEach((m, mi) => {
       const end = mi + 1 < matches.length ? matches[mi + 1].start : row.text.length;
-      let amount = extractAmount(row.text.slice(m.end, end));
+      let amount = extractAmount(row.text.slice(m.end, end), options);
       let source = 'same-row';
       let sourceText = row.text;
       // Value written on the line below its label (only if that line has no labels of its own).
       if (!amount && mi === matches.length - 1 && ri + 1 < rows.length && rowMatches[ri + 1].length === 0) {
         const next = rows[ri + 1].text;
-        const a = extractAmount(next, { maxSkipWords: 0 });
+        const a = extractAmount(next, { ...options, maxSkipWords: 0, dashAsZero: false });
         if (a && next.trim().startsWith(a.token.split(' ')[0])) {
           amount = a;
           source = 'next-row';

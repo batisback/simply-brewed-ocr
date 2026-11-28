@@ -9,11 +9,11 @@
 import { createServer } from 'node:http';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
-import { join, extname, normalize, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join, extname, normalize } from 'node:path';
 import { processDocument, recordKey, refreshReconciliation } from './pipeline.js';
+import { loadConfig, loadBanks, ROOT } from './config.js';
+import { listDepositRuns, testFormat, saveFormat } from './bankFormats.js';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = join(ROOT, 'data');
 const RUNS = join(DATA, 'runs');
 const STORE = join(DATA, 'store.json');
@@ -29,7 +29,7 @@ const API_KEY = process.env.GOOGLE_VISION_API_KEY ?? '';
 const PASSWORD = process.env.POC_PASSWORD ?? '';
 const PORT = +(process.env.PORT ?? 3000);
 const HOST = process.env.HOST ?? '127.0.0.1';
-const config = () => JSON.parse(readFileSync(join(ROOT, 'config/poc-config.json'), 'utf8'));
+const config = () => loadConfig();
 
 mkdirSync(RUNS, { recursive: true });
 const loadStore = () => (existsSync(STORE) ? JSON.parse(readFileSync(STORE, 'utf8')) : { records: {}, slipIndex: [], attempts: [] });
@@ -51,6 +51,25 @@ async function callVision(base64) {
   return json;
 }
 
+/** Add a deposit slip to the test set (bank format editor). Not linked to any shift record. */
+async function handleSample(body) {
+  const runId = `${new Date().toISOString().replace(/[:.]/g, '-')}_${randomBytes(3).toString('hex')}`;
+  const dir = join(RUNS, runId);
+  mkdirSync(dir, { recursive: true });
+  const meta = { runId, docType: 'deposit', sample: true, branchCode: body.branchCode ?? null, shiftDate: body.shiftDate || null, shift: body.shift ?? null, receivedAt: new Date().toISOString() };
+  let vision;
+  if (body.visionJson) vision = body.visionJson;
+  else if (body.imageBase64) {
+    writeFileSync(join(dir, 'image.jpg'), Buffer.from(body.imageBase64, 'base64'));
+    vision = await callVision(body.imageBase64);
+  } else if (body.ocrText) vision = { responses: [{ fullTextAnnotation: { text: body.ocrText } }] };
+  else throw Object.assign(new Error('Provide a photo, a saved Vision JSON, or OCR text'), { status: 400 });
+  if (body.imageBase64 && !existsSync(join(dir, 'image.jpg'))) writeFileSync(join(dir, 'image.jpg'), Buffer.from(body.imageBase64, 'base64'));
+  writeFileSync(join(dir, 'vision.json'), JSON.stringify(vision));
+  writeFileSync(join(dir, 'meta.json'), JSON.stringify(meta, null, 2));
+  return { runId };
+}
+
 let queue = Promise.resolve(); // serialise writes to the JSON store (the database does this in Phase 2)
 
 async function handleProcess(body) {
@@ -65,6 +84,7 @@ async function handleProcess(body) {
   const dir = join(RUNS, runId);
   mkdirSync(dir, { recursive: true });
   const meta = { runId, docType, branchCode, shiftDate, shift, receivedAt: new Date().toISOString(), clientQuality: body.clientQuality ?? null };
+  writeFileSync(join(dir, 'meta.json'), JSON.stringify(meta, null, 2));
 
   let sha256 = null;
   if (body.imageBase64) {
@@ -162,8 +182,20 @@ const server = createServer(async (req, res) => {
       const cfg = config();
       return sendJson(res, 200, {
         branches: cfg.branches, shifts: cfg.shifts, imageQuality: cfg.imageQuality, duplicates: cfg.duplicates,
-        eosLabels: cfg.eos.labels, visionConfigured: Boolean(API_KEY),
+        eosLabels: cfg.eos.labels, visionConfigured: Boolean(API_KEY), minCalibrationSamples: cfg.bankFormats.minCalibrationSamples,
       });
+    }
+    // ── Bank format editor ──
+    if (req.method === 'GET' && p === '/api/banks') return sendJson(res, 200, loadBanks());
+    if (req.method === 'GET' && p === '/api/deposit-runs') return sendJson(res, 200, listDepositRuns());
+    if (req.method === 'POST' && p === '/api/samples') return sendJson(res, 200, await handleSample(await readBody(req)));
+    if (req.method === 'POST' && p === '/api/banks/test') {
+      const body = await readBody(req);
+      return sendJson(res, 200, testFormat(body.format ?? {}, { runId: body.runId }));
+    }
+    if (req.method === 'POST' && p === '/api/banks/save') {
+      const r = saveFormat((await readBody(req)).format ?? {});
+      return sendJson(res, r.ok ? 200 : 400, r);
     }
     if (req.method === 'POST' && p === '/api/process') return sendJson(res, 200, await handleProcess(await readBody(req)));
     if (req.method === 'GET' && p === '/api/records') return sendJson(res, 200, recordsView());

@@ -6,8 +6,8 @@
 // It must never search the photo for "a number equal to the expected cash".
 
 import { extractAmountAfterLabel, formatPeso } from './amounts.js';
-import { addDays, findDates, findTimes, manilaToday } from './dates.js';
-import { BANK_RULES, detectBank } from './banks.js';
+import { addDays, findDates, findTimes, manilaToday, weekdayOf } from './dates.js';
+import { detectBank } from './banks.js';
 import { issue, outcomeOf } from './issues.js';
 import { labelRegex } from './layout.js';
 
@@ -57,6 +57,14 @@ function findReference(text) {
   return m ? m[1] : null;
 }
 
+/** Accounts this cart may deposit to for a given shift date (by the shift's weekday). */
+export function assignedAccounts(branchCode, shiftDate, config) {
+  const wd = weekdayOf(shiftDate);
+  return config.bankAccounts.filter(
+    (a) => a.active !== false && (a.branches === '*' || a.branches.includes(branchCode)) && (!a.shiftWeekdays || a.shiftWeekdays.includes(wd)),
+  );
+}
+
 /**
  * ctx: { branchCode, shiftDate, now? }  -- deliberately no expected amount.
  */
@@ -72,15 +80,15 @@ export function parseDeposit(layout, ctx, config) {
   }
 
   // 1. Identify the bank.
-  const { bankId, candidates } = detectBank(text);
-  const rules = bankId ? BANK_RULES[bankId] : null;
-  result.bank = bankId ? { id: bankId, name: rules.name, calibrated: rules.calibrated } : null;
+  const { bankId, candidates } = detectBank(text, config.bankRules);
+  const rules = bankId ? config.bankRules[bankId] : null;
+  result.bank = bankId ? { id: bankId, name: rules.name, calibrated: rules.calibrated, formatVersion: config.banks?.version ?? null } : null;
   if (candidates.length > 1) issues.push(issue('bank_ambiguous', 'review', `Several banks detected: ${candidates.join(', ')}.`));
   if (!rules) {
     issues.push(issue('bank_not_recognised', 'retake', 'Bank not recognised. Make sure the whole deposit slip, including the bank name and machine validation, is in the photo.'));
     return { ...result, outcome: outcomeOf(issues) };
   }
-  if (!rules.primary) {
+  if (!rules.primary.length) {
     issues.push(issue('bank_unsupported', 'review', `${rules.name} slips have no extraction rules yet; manual review required.`));
     return { ...result, outcome: outcomeOf(issues) };
   }
@@ -135,9 +143,9 @@ export function parseDeposit(layout, ctx, config) {
   if (amount.centavos === 0) issues.push(issue('zero_amount', 'review', 'Deposit amount reads as zero.'));
 
   // 4. Transaction accepted by the bank host?
-  for (const re of rules.confirmations ?? []) {
-    if (!re.test(text)) issues.push(issue('not_confirmed', 'review', `Validation text "${re.source.replace(/\\s\*/g, ' ')}" not found; the transaction may not have been accepted.`));
-  }
+  rules.confirmations.forEach((re, i) => {
+    if (!re.test(text)) issues.push(issue('not_confirmed', 'review', `Validation text "${rules.confirmationPhrases[i]}" not found; the transaction may not have been accepted.`));
+  });
 
   // 5. Actual deposit date/time (separate from the shift date).
   const blockText = blockRows.length ? rows.slice(lo, hi + 1).map((r) => r.text).join('\n') : '';
@@ -164,14 +172,21 @@ export function parseDeposit(layout, ctx, config) {
   const times = findTimes(blockText || text);
   result.depositTime = times[0]?.time ?? null;
 
-  // 6. Destination account.
+  // 6. Destination bank and account: must be the account assigned to this
+  //    cart for the SHIFT's weekday (e.g. Fri shifts -> BDO, Sat-Thu -> Security Bank).
+  const assigned = assignedAccounts(ctx.branchCode, ctx.shiftDate, config);
+  result.expectedAccounts = assigned.map((a) => ({ id: a.id, bank: a.bank }));
+  if (assigned.length && !assigned.some((a) => a.bank === bankId)) {
+    const names = [...new Set(assigned.map((a) => config.bankRules[a.bank]?.name ?? a.bank))].join(' or ');
+    issues.push(issue('wrong_bank_for_shift', 'review', `${weekdayOf(ctx.shiftDate)} shifts of ${ctx.branchCode} must be deposited to ${names}, but this slip is ${rules.name}.`));
+  }
   const accounts = config.bankAccounts.filter((a) => a.active !== false);
   const acctCandidates = findAccountCandidates(rows);
   let matched = null;
   for (const cand of acctCandidates) {
     matched = accounts.find((a) => accountMatches(cand.raw, a.number));
     if (matched) {
-      result.account = { raw: cand.raw, matchedAccountId: matched.id, bank: matched.bank, authorizedForBranch: matched.branches.includes(ctx.branchCode) };
+      result.account = { raw: cand.raw, matchedAccountId: matched.id, bank: matched.bank, authorizedForBranch: assigned.some((a) => a.id === matched.id) };
       break;
     }
   }
@@ -180,7 +195,7 @@ export function parseDeposit(layout, ctx, config) {
     result.account = labelled ? { raw: labelled.raw, matchedAccountId: null, authorizedForBranch: false } : null;
   }
   if (result.account && !result.account.authorizedForBranch) {
-    issues.push(issue('account_not_authorised', 'review', `Destination account ${result.account.raw} is not an authorised account for branch ${ctx.branchCode}.`));
+    issues.push(issue('account_not_authorised', 'review', `Destination account ${result.account.raw} is not the assigned account for ${ctx.branchCode} ${weekdayOf(ctx.shiftDate)} shifts.`));
   } else if (!result.account) {
     issues.push(issue('account_not_found', config.deposit.requireAccountMatch ? 'review' : 'warning', 'Destination account number not found on the slip.'));
   }
@@ -190,9 +205,10 @@ export function parseDeposit(layout, ctx, config) {
 
   result.reference = findReference(text);
 
-  // 7. Report sheet photographed together with the slip.
-  if (labelRegex('gcash').test(text) || /total\s*sales/i.test(text)) {
-    issues.push(issue('combined_photo', 'warning', 'The photo seems to include the end-of-shift report. Photograph the deposit slip on its own.'));
+  // 7. End-of-shift report photographed together with the slip: its printed
+  //    footer names both banks, so require a separate photo.
+  if (/gcash|cash\s*count|meal\s*stubs/i.test(text)) {
+    issues.push(issue('combined_photo', 'retake', 'The photo includes the end-of-shift report. Photograph the deposit slip on its own.'));
   }
 
   return { ...result, outcome: outcomeOf(issues) };

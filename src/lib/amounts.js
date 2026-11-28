@@ -99,7 +99,12 @@ function isAmountLike(token) {
  * e.g. ": 5,100.00 " or " P 85". Skips up to `maxSkipWords` non-numeric
  * words. Returns a parseAmount() result plus `token`, or null.
  */
-export function extractAmountAfterLabel(segment, { maxSkipWords = 3 } = {}) {
+export function extractAmountAfterLabel(segment, { maxSkipWords = 3, dashAsZero = false } = {}) {
+  // "Expense: —" or "Stubs: -" is an explicit zero on the report.
+  if (dashAsZero) {
+    const first = segment.trim().replace(/^[:;=]+\s*/, '').split(/\s+/)[0] ?? '';
+    if (/^(?:[-–—_~]+|nil|none|n\/a)$/i.test(first)) return { raw: first, centavos: 0, ambiguous: false, corrected: false, reason: null, token: first, explicitZero: true };
+  }
   const tokens = segment
     .trim()
     .split(/\s+/)

@@ -1,6 +1,7 @@
-import { assessImage } from '/lib/quality.js';
-import { formatPeso } from '/lib/amounts.js';
-import { manilaToday } from '/lib/dates.js';
+import { assessImage } from './lib/quality.js';
+import { apiFetch, runImageUrl } from './api-client.js';
+import { formatPeso } from './lib/amounts.js';
+import { manilaToday } from './lib/dates.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -24,8 +25,11 @@ const OUTCOME = {
 };
 
 async function init() {
-  cfg = await (await fetch('/api/config')).json();
+  cfg = await (await apiFetch('api/config')).json();
   $('keyWarning').hidden = cfg.visionConfigured;
+  if (cfg.staticMode) {
+    $('keyWarning').innerHTML = '<b>Website version.</b> Photos are quality-checked on your phone, but live OCR runs only in the local server version (a Google key cannot be kept secret in a public page). Use <b>Test options</b> to paste OCR text or load a saved Vision response. Data stays in this browser only.';
+  }
   $('branch').innerHTML = cfg.branches.map((b) => `<option value="${esc(b.code)}">${esc(b.code)} — ${esc(b.name)}</option>`).join('');
   $('shift').innerHTML = cfg.shifts.map((s) => `<option value="${esc(s.code)}">${esc(s.code)}</option>`).join('');
   $('shiftDate').value = manilaToday();
@@ -134,7 +138,7 @@ $('form').addEventListener('submit', async (e) => {
   $('submitBtn').disabled = true;
   $('submitBtn').textContent = 'Processing…';
   try {
-    const res = await fetch('/api/process', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const res = await apiFetch('api/process', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const json = await res.json();
     if (!res.ok) throw new Error(json.error ?? res.statusText);
     lastResult = json;
@@ -151,7 +155,7 @@ $('form').addEventListener('submit', async (e) => {
 const fieldLabel = (k) => cfg.eosLabels[k] ?? k;
 const statusChip = (s) => `<span class="chip ${{ ok: 'ok', unverified: 'warn', ambiguous: 'bad', missing: '' }[s] ?? ''}">${esc(s)}</span>`;
 
-function renderResult(r) {
+async function renderResult(r) {
   $('resultCard').hidden = false;
   const [cls, text] = OUTCOME[r.outcome] ?? ['warn', r.outcome];
   $('outcome').className = `banner ${cls}`;
@@ -161,14 +165,14 @@ function renderResult(r) {
 
   const img = $('resultImg');
   img.hidden = !photo;
-  if (photo) img.src = `/api/runs/${encodeURIComponent(r.runId)}/image`;
+  if (photo) img.src = await runImageUrl(r.runId);
 
   const p = r.parsed;
   let html = '';
   if (p?.docType === 'eos') {
     html += `<table class="kv"><tbody>`;
     for (const [k, f] of Object.entries(p.fields)) {
-      html += `<tr><td>${esc(fieldLabel(k))}</td><td class="num">${f.centavos != null ? formatPeso(f.centavos) : '—'}</td><td>${statusChip(f.status)}<div class="src">${esc(f.rowText ?? f.reason ?? '')}</div></td></tr>`;
+      html += `<tr><td>${esc(fieldLabel(k))}</td><td class="num">${f.centavos != null ? formatPeso(f.centavos) : '—'}</td><td>${statusChip(f.status)}<div class="src">${esc(f.rowText ?? f.reason ?? '')}</div>${f.crossCheck ? `<div class="src">${f.crossCheck.centavos === f.centavos ? '✓' : '✗'} ${esc(f.crossCheck.label)}: ${formatPeso(f.crossCheck.centavos)}</div>` : ''}</td></tr>`;
     }
     html += `</tbody></table><table class="kv"><tbody>
       <tr><td>Branch on document</td><td colspan="2">${esc(p.header.branch?.found.join(', ') || '—')}</td></tr>
@@ -228,12 +232,12 @@ $('truthForm').addEventListener('submit', async (e) => {
     if (['depositDate', 'bank'].includes(k)) out.fields[k] = t || null;
     else out.fields[k] = t ? Math.round(parseFloat(t.replace(/,/g, '')) * 100) : null;
   }
-  await fetch(`/api/runs/${encodeURIComponent(lastResult.runId)}/expected`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(out) });
+  await apiFetch(`api/runs/${encodeURIComponent(lastResult.runId)}/expected`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(out) });
   e.target.querySelector('button').textContent = 'Saved ✓';
 });
 
 async function loadRecords() {
-  const recs = await (await fetch('/api/records')).json();
+  const recs = await (await apiFetch('api/records')).json();
   const head = '<thead><tr><th>Branch</th><th>Shift date</th><th>Shift</th><th>Report</th><th class="num">Expected</th><th>Deposit slip</th><th class="num">Actual</th><th class="num">Diff</th><th>Deposit date</th><th>Status</th></tr></thead>';
   const rows = recs.map((r) => {
     const rec = r.reconciliation;
@@ -248,7 +252,7 @@ async function loadRecords() {
 $('refresh').addEventListener('click', loadRecords);
 $('reset').addEventListener('click', async () => {
   if (!confirm('Clear all test shift records? (Saved runs and photos in data/runs are kept.)')) return;
-  await fetch('/api/reset', { method: 'POST' });
+  await apiFetch('api/reset', { method: 'POST' });
   loadRecords();
 });
 

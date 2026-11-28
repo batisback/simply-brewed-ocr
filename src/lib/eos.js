@@ -2,7 +2,7 @@
 
 import { extractAmountAfterLabel, formatPeso } from './amounts.js';
 import { findDates, findShiftMarkers, weekdayOf } from './dates.js';
-import { findLabelledAmounts, labelRegex } from './layout.js';
+import { findLabelledAmounts, labelRegex, regionLayout } from './layout.js';
 import { issue, outcomeOf } from './issues.js';
 
 /** Pick a single value from candidate readings of one field. */
@@ -101,9 +101,43 @@ export function parseEos(layout, ctx, config) {
     return { docType: 'eos', fields: {}, header: {}, math: null, expectedDepositCentavos: null, issues, outcome: 'retake' };
   }
 
-  const raw = findLabelledAmounts(layout.rows, rules.fields, extractAmountAfterLabel);
+  // Read the figures from the report's Summary box when the template has one:
+  // the same labels ("Total", "Cash") appear elsewhere on the form.
+  let fieldRows = layout.rows;
+  let outsideRows = layout.rows;
+  if (rules.summaryRegion) {
+    const summary = regionLayout(layout, rules.summaryRegion);
+    if (summary.found && summary.rows.length) {
+      fieldRows = summary.rows;
+      outsideRows = regionLayout(layout, rules.summaryRegion, { invert: true }).rows;
+    } else {
+      issues.push(issue('summary_not_found', 'warning', `"${rules.summaryRegion.anchor}" box not found; reading the whole page.`));
+    }
+  }
+  const raw = findLabelledAmounts(fieldRows, rules.fields, extractAmountAfterLabel, { dashAsZero: true });
   const fields = {};
   for (const name of Object.keys(rules.fields)) fields[name] = resolveField(raw[name], { minConfidence: rules.minWordConfidence });
+
+  // Independent second readings elsewhere on the form (e.g. Cash Count total, Gcash Total).
+  for (const cc of rules.crossChecks ?? []) {
+    const f = fields[cc.field];
+    let rows = outsideRows;
+    if (cc.region) {
+      const r = regionLayout(layout, cc.region);
+      if (!r.found) continue;
+      rows = r.rows;
+    }
+    const found = findLabelledAmounts(rows, { x: cc.labels }, extractAmountAfterLabel).x;
+    const reading = resolveField(found, { minConfidence: rules.minWordConfidence });
+    if (reading.centavos == null || reading.status === 'ambiguous' || f.centavos == null) continue;
+    f.crossCheck = { label: cc.name, centavos: reading.centavos, rowText: reading.rowText };
+    if (reading.centavos !== f.centavos) {
+      issues.push(issue('cross_check_mismatch', 'review', `${rules.labels?.[cc.field] ?? cc.field} is ${formatPeso(f.centavos)} in the summary but ${formatPeso(reading.centavos)} in ${cc.name}.`, { field: cc.field }));
+    } else if (f.status === 'unverified' && reading.status === 'ok') {
+      f.status = 'ok'; // confirmed by an independent reading
+      f.reason = `confirmed by ${cc.name}`;
+    }
+  }
 
   const foundCount = Object.values(fields).filter((f) => f.status !== 'missing').length;
   if (foundCount === 0) {

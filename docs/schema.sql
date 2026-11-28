@@ -44,10 +44,23 @@ create table bank_accounts (
 create table branch_bank_accounts (             -- authorised destination accounts per branch
   branch_id       uuid not null references branches(id),
   bank_account_id uuid not null references bank_accounts(id),
+  shift_weekdays  smallint[],                     -- weekday of the SHIFT (0=Sun..6=Sat); null = every day
+                                                  -- e.g. Fri {5} -> BDO; Sat-Thu {6,0,1,2,3,4} -> Security Bank
   valid_from      date not null default current_date,
   valid_to        date,
   primary key (branch_id, bank_account_id, valid_from)
 );
+
+create table bank_formats (                     -- deposit slip formats edited in the app; every version kept
+  id          bigint generated always as identity primary key,
+  bank_id     text not null references banks(id),
+  rules       jsonb not null,                   -- detect / validationBlock / primary / secondary / confirmations
+  calibrated  boolean not null default false,
+  created_by  uuid,
+  created_at  timestamptz not null default now(),
+  active      boolean not null default true
+);
+create unique index one_active_format_per_bank on bank_formats (bank_id) where active;
 
 create table deposit_schedules (                -- configurable deadlines (null branch = default)
   id                 uuid primary key default gen_random_uuid(),
@@ -67,6 +80,8 @@ create table bank_holidays (
 );
 
 -- ── Users (linked to Supabase auth.users) ────────────────────────────────────
+-- Initially one login per cart (role 'staff') plus named admin/reviewer logins;
+-- individual staff logins can be added later without schema changes.
 create type user_role as enum ('staff', 'supervisor', 'admin', 'auditor');
 
 create table profiles (
@@ -157,10 +172,7 @@ create unique index slip_reference_used_once on deposit_slips (bank_id, transact
   where transaction_ref is not null and state in ('accepted', 'needs_review');
 create unique index slip_validation_used_once on deposit_slips (bank_id, bank_deposit_date, bank_deposit_time, deposit_amount)
   where bank_deposit_time is not null and state in ('accepted', 'needs_review');
--- If one slip may cover several shifts (decision 2.1 option b), add:
--- create table deposit_allocations (deposit_slip_id uuid references deposit_slips(id),
---   shift_record_id uuid references shift_records(id), amount bigint not null,
---   primary key (deposit_slip_id, shift_record_id));
+-- Combined deposits are not allowed (decided 28 Nov 2026): one slip per shift.
 
 -- ── Audit trail (append-only) ────────────────────────────────────────────────
 create table audit_log (
@@ -179,7 +191,7 @@ create or replace function audit_row() returns trigger language plpgsql security
 begin
   insert into audit_log (user_id, action, table_name, record_id, old_value, new_value, reason)
   values (auth.uid(), lower(tg_op), tg_table_name,
-          coalesce(new.id, old.id),
+          case when tg_table_name = 'bank_formats' then null else coalesce(new.id, old.id)::text::uuid end,
           case when tg_op <> 'INSERT' then to_jsonb(old) end,
           case when tg_op <> 'DELETE' then to_jsonb(new) end,
           current_setting('app.change_reason', true));
@@ -190,6 +202,7 @@ create trigger audit_shift_records  after insert or update or delete on shift_re
 create trigger audit_eos_reports    after insert or update or delete on eos_reports    for each row execute function audit_row();
 create trigger audit_deposit_slips  after insert or update or delete on deposit_slips  for each row execute function audit_row();
 create trigger audit_bank_accounts  after insert or update or delete on bank_accounts  for each row execute function audit_row();
+create trigger audit_bank_formats   after insert or update or delete on bank_formats   for each row execute function audit_row();
 
 -- No one deletes financial rows or audit entries (corrections supersede instead).
 create or replace function forbid_delete() returns trigger language plpgsql as $$

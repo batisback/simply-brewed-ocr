@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bank Slip Formats</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="row-between">
+      <div><div class="brand">Simply Brewed</div><div class="sub">Bank deposit slip formats</div></div>
+      <a class="navlink" href="./">← Submissions</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>1 · Choose a bank format</h2>
+      <p class="hint">Each bank's slip has its own printed wording. A format tells the app which printed words mark the <b>bank-validated amount</b>. Uncalibrated formats always send slips to manual review.</p>
+      <div class="grid2">
+        <label>Bank format<select id="bankSelect"></select></label>
+        <div class="alignEnd"><button type="button" class="btn" id="newBank">+ New bank format</button></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>2 · Add sample slips</h2>
+      <p class="hint">Add real slips for this bank: clear ones, faint prints, bad lighting. Each sample is saved for testing only and never linked to a shift.</p>
+      <div class="grid2">
+        <label>Original shift date (optional)<input type="date" id="sampleDate"></label>
+        <label>Cart (optional)<select id="sampleCart"></select></label>
+      </div>
+      <div class="photoButtons">
+        <label class="btn primary">Take photo<input type="file" id="sampleCamera" accept="image/*" capture="environment" hidden></label>
+        <label class="btn">Upload photo(s)<input type="file" id="sampleUpload" accept="image/*" multiple hidden></label>
+      </div>
+      <details class="adv"><summary>…or paste OCR text / load saved Vision JSON (no OCR cost)</summary>
+        <label>Saved Vision response (.json)<input type="file" id="sampleJson" accept=".json,application/json"></label>
+        <label>OCR text<textarea id="sampleText" rows="5"></textarea></label>
+        <button type="button" class="btn" id="addTextSample">Add as sample</button>
+      </details>
+      <p class="hint" id="sampleStatus"></p>
+    </section>
+
+    <section class="card">
+      <h2>3 · Edit the format</h2>
+      <form id="fmt">
+        <div class="grid2">
+          <label>Format ID<input type="text" name="id" placeholder="e.g. METROBANK" required></label>
+          <label>Bank name<input type="text" name="name" required></label>
+        </div>
+        <div class="grid2">
+          <label>Identifies the bank <span class="hint">(one phrase per line)</span><textarea name="detect" rows="3"></textarea></label>
+          <label>Marks the machine-validation area<textarea name="validationBlock" rows="3"></textarea></label>
+          <label><b>Label before the validated amount</b> (e.g. <code>cash in</code>)<textarea name="primary" rows="3"></textarea></label>
+          <label>Label before a second printed amount (cross-check)<textarea name="secondary" rows="3"></textarea></label>
+          <label>Must appear when the bank accepted the deposit (e.g. <code>host accepted</code>)<textarea name="confirmations" rows="2"></textarea></label>
+          <div>
+            <label class="check"><input type="checkbox" name="requireCrossCheck"> Require a second printed amount that agrees</label>
+            <label class="check"><input type="checkbox" name="calibrated"> Calibrated — allow automatic acceptance</label>
+            <p class="hint" id="calibHint"></p>
+          </div>
+        </div>
+        <p class="hint">Matching ignores capital letters and extra spaces. Advanced: start a line with <code>re:</code> for a regular expression.</p>
+        <div class="row-between">
+          <button type="button" class="btn" id="testAll">Test on all saved slips</button>
+          <button type="submit" class="btn primary">Save format</button>
+        </div>
+        <ul class="issues" id="saveMsg"></ul>
+      </form>
+    </section>
+
+    <section class="card" id="allCard" hidden>
+      <h2>Results on saved slips</h2>
+      <div id="stats" class="hint"></div>
+      <div class="tableWrap"><table class="records" id="allTable"></table></div>
+    </section>
+
+    <section class="card" id="oneCard" hidden>
+      <div class="row-between"><h2>Slip detail</h2><span id="oneOutcome" class="chip"></span></div>
+      <div class="compare">
+        <img id="oneImg" alt="Slip photo" hidden>
+        <div>
+          <table class="kv" id="oneResult"></table>
+          <h3 class="h3">Correct values (ground truth)</h3>
+          <form id="truth" class="grid2">
+            <label>Validated amount (₱)<input type="text" name="amount"></label>
+            <label>Deposit date<input type="date" name="depositDate"></label>
+            <label>Bank format ID<input type="text" name="bank"></label>
+            <div class="alignEnd"><button type="submit" class="btn">Save ground truth</button></div>
+          </form>
+        </div>
+      </div>
+      <p class="hint">OCR rows and which phrases they match:</p>
+      <div id="oneRows" class="rows"></div>
+    </section>
+  </main>
+  <script type="module" src="banks.js"></script>
+</body>
+</html>

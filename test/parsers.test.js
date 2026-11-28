@@ -133,3 +133,64 @@ test('destination account verification', () => {
   assert.equal(r.account.authorizedForBranch, false);
   assert.ok(r.issues.some((i) => i.code === 'account_not_authorised'));
 });
+
+// ── Real template (CP360) ───────────────────────────────────────────────────
+import { fakeVisionWords, CP360_EOS_WORDS, ctxCP360 } from './helpers.js';
+import { reconcile, STATUS } from '../src/lib/reconcile.js';
+import { validateBankFormat, compileBanks } from '../src/lib/banks.js';
+
+test('CP360 report: figures come from the Summary box, cross-checked against Cash Count and Gcash Total', () => {
+  const r = parseEos(buildLayout(fakeVisionWords(CP360_EOS_WORDS)), ctxCP360, config);
+  assert.equal(r.fields.cash.centavos, 1072700);
+  assert.equal(r.fields.gcash.centavos, 421000);
+  assert.equal(r.fields.mealStubs.centavos, 0); // "—"
+  assert.equal(r.fields.expenses.centavos, 0); // "—"
+  assert.equal(r.fields.totalSales.centavos, 1493700);
+  assert.equal(r.fields.cash.crossCheck.centavos, 1072700);
+  assert.equal(r.fields.gcash.crossCheck.centavos, 421000);
+  assert.equal(r.math.balanced, true);
+  assert.equal(r.expectedDepositCentavos, 1072700);
+  assert.deepEqual(r.header.branch.found, ['CP360']);
+  assert.equal(r.outcome, 'accepted', JSON.stringify(r.issues));
+});
+
+test('CP360 report: Cash Count total that disagrees with the summary goes to review', () => {
+  const words = CP360_EOS_WORDS.map((w) => (w[0] === 'P10,727' ? ['P10,772', ...w.slice(1)] : w));
+  const r = parseEos(buildLayout(fakeVisionWords(words)), ctxCP360, config);
+  assert.ok(r.issues.some((i) => i.code === 'cross_check_mismatch' && i.field === 'cash'));
+  assert.equal(r.outcome, 'review');
+});
+
+test('CP360 report: unreadable summary total cannot be auto-approved', () => {
+  const words = CP360_EOS_WORDS.filter((w) => w[0] !== '14,937');
+  const r = parseEos(buildLayout(fakeVisionWords(words)), ctxCP360, config);
+  assert.equal(r.outcome, 'review');
+});
+
+test('deposit must go to the account assigned for the shift weekday', () => {
+  const bdo = 'BDO\nMachine Validation\n11/29/2026 10:00:00\nSavings Acct. Cash Deposit\nPHP 5,100.00\nCash In: 5,100.00\nHost accepted';
+  const satShift = { ...ctxT3, shiftDate: '2026-11-28', now: new Date('2026-11-29T06:00:00Z') };
+  const r = parseDeposit(textLayout(bdo), satShift, config); // Saturday shift must go to Security Bank
+  assert.ok(r.issues.some((i) => i.code === 'wrong_bank_for_shift'));
+  const rec = reconcile({ branchCode: 'T3', shiftDate: '2026-11-28', shift: 'PM', report: { outcome: 'accepted', expectedDepositCentavos: 510000 }, deposit: { ...r, outcome: 'review' }, config, now: satShift.now });
+  assert.equal(rec.status, STATUS.WRONG_ACCOUNT);
+  const fri = parseDeposit(textLayout(bdo.replace('11/29', '11/28')), ctxT3, config); // Friday shift -> BDO is right
+  assert.ok(!fri.issues.some((i) => i.code === 'wrong_bank_for_shift'));
+});
+
+test('deposit photo that includes the end-of-shift report must be retaken', () => {
+  const r = parseDeposit(textLayout('BDO\nMachine Validation\nCash In: 5,100.00\nPHP 5,100.00\nHost accepted\nCash Count\nGcash Total: 3,903'), ctxT3, config);
+  assert.equal(r.outcome, 'retake');
+});
+
+test('a new bank format added as data is used without code changes', () => {
+  const fmt = { id: 'NEWBANK', name: 'New Bank', detect: ['new bank'], validationBlock: ['deposit validated'], primary: ['amt deposited'], secondary: ['php'], confirmations: ['approved'], requireCrossCheck: true, calibrated: true };
+  assert.deepEqual(validateBankFormat(fmt), []);
+  assert.ok(validateBankFormat({ ...fmt, id: 'bad id', detect: [] }).length >= 2);
+  const banks = { version: 't', banks: [...config.banks.banks, fmt] };
+  const cfg = { ...config, banks, bankRules: compileBanks(banks), bankAccounts: [] };
+  const r = parseDeposit(textLayout('New Bank\nDeposit validated 11/28/2026 09:15:02\nAMT DEPOSITED 5,100.00\nPHP 5,100.00\nApproved'), ctxT3, cfg);
+  assert.equal(r.bank.id, 'NEWBANK');
+  assert.equal(r.amount.centavos, 510000);
+  assert.equal(r.amount.status, 'ok');
+});

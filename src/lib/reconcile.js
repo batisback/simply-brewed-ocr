@@ -91,7 +91,7 @@ export function reconcile({ branchCode, shiftDate, shift, report, deposit, confi
     }
     return out(STATUS.AWAITING_DEPOSIT);
   }
-  if (deposit.issues?.some((i) => i.code === 'account_not_authorised')) return out(STATUS.WRONG_ACCOUNT);
+  if (deposit.issues?.some((i) => ['account_not_authorised', 'wrong_bank_for_shift'].includes(i.code))) return out(STATUS.WRONG_ACCOUNT);
   if (deposit.outcome !== 'accepted' || actual == null) {
     notes.push('Deposit slip needs verification before reconciliation.');
     return out(STATUS.OCR_VERIFY);

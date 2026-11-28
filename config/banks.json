@@ -1,0 +1,142 @@
+{
+  "_note": "Deposit slip formats. Edit in the app (Bank formats page) or here. Phrases are matched case-insensitively with flexible spacing; prefix with 're:' for a regular expression.",
+  "version": "2026-11-28T00:00:00Z",
+  "banks": [
+    {
+      "id": "BDO",
+      "name": "BDO",
+      "detect": [
+        "BDO",
+        "banco de oro"
+      ],
+      "validationBlock": [
+        "machine validation",
+        "cash deposit",
+        "host accepted",
+        "re:cash\\s*in\\s*[:;.]"
+      ],
+      "primary": [
+        "cash in"
+      ],
+      "secondary": [
+        "PHP"
+      ],
+      "confirmations": [
+        "host accepted"
+      ],
+      "requireCrossCheck": true,
+      "calibrated": true,
+      "_calibrationNote": "Built from one sample only. Re-test with real slips (teller and machine receipts) before relying on it."
+    },
+    {
+      "id": "SECURITY_BANK",
+      "name": "Security Bank",
+      "detect": [
+        "security bank",
+        "SECB"
+      ],
+      "validationBlock": [
+        "cash dep",
+        "re:validat",
+        "teller"
+      ],
+      "primary": [
+        "cash dep amt",
+        "cash deposit amount",
+        "cash dep"
+      ],
+      "secondary": [
+        "PHP",
+        "amount",
+        "amt"
+      ],
+      "confirmations": [],
+      "requireCrossCheck": true,
+      "calibrated": false
+    },
+    {
+      "id": "BPI",
+      "name": "BPI",
+      "detect": [
+        "BPI",
+        "bank of the philippine islands"
+      ],
+      "validationBlock": [],
+      "primary": [],
+      "secondary": [],
+      "confirmations": [],
+      "requireCrossCheck": true,
+      "calibrated": false
+    },
+    {
+      "id": "METROBANK",
+      "name": "Metrobank",
+      "detect": [
+        "metrobank",
+        "metropolitan bank"
+      ],
+      "validationBlock": [],
+      "primary": [],
+      "secondary": [],
+      "confirmations": [],
+      "requireCrossCheck": true,
+      "calibrated": false
+    },
+    {
+      "id": "LANDBANK",
+      "name": "Land Bank",
+      "detect": [
+        "land bank",
+        "landbank"
+      ],
+      "validationBlock": [],
+      "primary": [],
+      "secondary": [],
+      "confirmations": [],
+      "requireCrossCheck": true,
+      "calibrated": false
+    },
+    {
+      "id": "UNIONBANK",
+      "name": "UnionBank",
+      "detect": [
+        "union bank",
+        "unionbank"
+      ],
+      "validationBlock": [],
+      "primary": [],
+      "secondary": [],
+      "confirmations": [],
+      "requireCrossCheck": true,
+      "calibrated": false
+    },
+    {
+      "id": "CHINABANK",
+      "name": "China Bank",
+      "detect": [
+        "china bank",
+        "chinabank"
+      ],
+      "validationBlock": [],
+      "primary": [],
+      "secondary": [],
+      "confirmations": [],
+      "requireCrossCheck": true,
+      "calibrated": false
+    },
+    {
+      "id": "PNB",
+      "name": "PNB",
+      "detect": [
+        "PNB",
+        "philippine national bank"
+      ],
+      "validationBlock": [],
+      "primary": [],
+      "secondary": [],
+      "confirmations": [],
+      "requireCrossCheck": true,
+      "calibrated": false
+    }
+  ]
+}

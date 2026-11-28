@@ -13,10 +13,11 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseOnly } from '../src/pipeline.js';
 import { formatPeso } from '../src/lib/amounts.js';
+import { loadConfig } from '../src/config.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const RUNS = join(ROOT, 'data/runs');
-const config = JSON.parse(readFileSync(join(ROOT, 'config/poc-config.json'), 'utf8'));
+const config = loadConfig();
 const verbose = process.argv.includes('--verbose');
 
 const stats = { eos: { docs: 0, accepted: 0, badApprovals: 0, fields: 0, correct: 0 }, deposit: { docs: 0, accepted: 0, badApprovals: 0, fields: 0, correct: 0 } };
@@ -27,7 +28,8 @@ for (const id of existsSync(RUNS) ? readdirSync(RUNS).sort() : []) {
   if (!existsSync(join(dir, 'expected.json')) || !existsSync(join(dir, 'vision.json'))) continue;
   const exp = JSON.parse(readFileSync(join(dir, 'expected.json'), 'utf8'));
   const vision = JSON.parse(readFileSync(join(dir, 'vision.json'), 'utf8'));
-  const ctx = { docType: exp.docType, branchCode: exp.branchCode, shiftDate: exp.shiftDate, shift: exp.shift, now: new Date() };
+  const meta = JSON.parse(readFileSync(join(dir, existsSync(join(dir, 'meta.json')) ? 'meta.json' : 'result.json'), 'utf8'));
+  const ctx = { docType: exp.docType, branchCode: exp.branchCode ?? meta.branchCode ?? config.branches[0].code, shiftDate: exp.shiftDate ?? meta.shiftDate ?? exp.fields.depositDate ?? new Date().toISOString().slice(0, 10), shift: exp.shift ?? meta.shift ?? 'PM', now: new Date() };
   const { parsed } = parseOnly(vision, ctx, config);
   const s = stats[exp.docType];
   s.docs++;
