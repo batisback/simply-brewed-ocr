@@ -1,0 +1,8 @@
+{
+  "appId": "app.simplybrewed.staff",
+  "appName": "Simply Brewed",
+  "webDir": "dist/staff",
+  "android": {
+    "allowMixedContent": false
+  }
+}

@@ -5,3 +5,10 @@ config/bank-format-history/
 data/*
 !data/.gitkeep
 _site/
+supabase/functions/_shared/lib/
+supabase/functions/_shared/backend/
+supabase/.temp/
+dist/
+android/
+android-signing/
+dist-mock/

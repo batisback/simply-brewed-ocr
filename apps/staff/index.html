@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#5a3a24">
+  <title>Simply Brewed Staff</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="row-between">
+      <div><div class="brand">Simply Brewed</div><div class="sub" id="who">Shift reports & deposits</div></div>
+      <button type="button" class="btn small hidden" id="signOut">Sign out</button>
+    </div>
+  </header>
+  <main>
+    <section id="notConfigured" class="card hidden">
+      <h2>Not connected yet</h2>
+      <p class="hint">This app has not been connected to the Simply Brewed database. Ask your administrator.</p>
+    </section>
+
+    <!-- Sign in -->
+    <section id="login" class="card center hidden">
+      <h2>Sign in</h2>
+      <form id="loginForm">
+        <label>Cart login<input type="text" id="loginName" autocomplete="username" autocapitalize="none" required></label>
+        <label>Password<input type="password" id="loginPass" autocomplete="current-password" required></label>
+        <button class="btn primary wide" type="submit">Sign in</button>
+        <p class="hint" id="loginMsg"></p>
+      </form>
+    </section>
+
+    <!-- Home -->
+    <section id="home" class="hidden">
+      <div class="card">
+        <label>Cart<select id="branch"></select></label>
+        <div class="big-actions">
+          <button type="button" class="btn primary" data-start="eos">📋 Submit End-of-Shift Report</button>
+          <button type="button" class="btn primary" data-start="deposit">🏦 Submit Bank Deposit Slip</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="row-between"><h2>Waiting for a deposit slip</h2><button type="button" class="btn small" id="refresh">Refresh</button></div>
+        <div id="pending"></div>
+      </div>
+      <div class="card">
+        <h2>Recent submissions</h2>
+        <div id="recent"></div>
+      </div>
+    </section>
+
+    <!-- Submit -->
+    <section id="submit" class="card hidden">
+      <div class="row-between"><h2 id="submitTitle"></h2><button type="button" class="btn small" data-back>Cancel</button></div>
+      <p class="hint" id="submitHint"></p>
+      <div class="grid2">
+        <label><span id="dateLabel">Shift date</span><input type="date" id="shiftDate" required></label>
+        <label>Shift<select id="shift"></select></label>
+      </div>
+      <label class="btn primary wide" id="cameraBtn">📷 Take photo<input type="file" id="camera" accept="image/*" capture="environment" hidden></label>
+      <div id="preview" class="hidden">
+        <img id="previewImg" alt="Photo" style="width:100%;border-radius:10px;margin-top:12px;border:1px solid var(--line)">
+        <div id="photoCheck" class="banner"></div>
+        <ul class="issues" id="photoIssues"></ul>
+        <button type="button" class="btn primary wide" id="send">Send</button>
+      </div>
+    </section>
+
+    <!-- Result -->
+    <section id="result" class="card hidden">
+      <div class="result-icon" id="resultIcon"></div>
+      <div class="banner" id="resultBanner"></div>
+      <ul class="issues" id="resultIssues"></ul>
+      <table class="kv" id="resultTable"></table>
+      <div class="big-actions">
+        <button type="button" class="btn primary hidden" id="retake">📷 Retake photo</button>
+        <button type="button" class="btn" data-back>Done</button>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

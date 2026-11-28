@@ -1,0 +1,5 @@
+{
+  "_note": "Public connection details for the admin website and staff app. Both values are designed to be public (access is protected by database row-level security). Fill in from Supabase: Project Settings > API.",
+  "supabaseUrl": "",
+  "supabaseAnonKey": ""
+}

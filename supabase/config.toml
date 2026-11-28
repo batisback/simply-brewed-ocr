@@ -1,0 +1,8 @@
+# Supabase CLI project settings (used by the deploy workflow).
+project_id = "simply-brewed"
+
+[functions.process-document]
+verify_jwt = true
+
+[functions.admin-users]
+verify_jwt = true

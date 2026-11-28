@@ -1,4 +1,4 @@
-name: Test and publish website
+name: Publish admin website
 
 on:
   push:
@@ -22,8 +22,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+      - run: npm ci
       - run: npm test
-      - run: node scripts/build-site.js
+      - run: node scripts/build-apps.js
+      # Admin website at the root, staff web version at /staff/ (same as the Android app)
+      - run: |
+          mkdir -p _site/staff
+          cp -r dist/admin/. _site/
+          cp -r dist/staff/. _site/staff/
+          touch _site/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

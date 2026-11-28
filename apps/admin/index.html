@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Simply Brewed Admin</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="row-between">
+      <div><div class="brand">Simply Brewed</div><div class="sub">Shift sales &amp; deposit reconciliation · Admin</div></div>
+      <div><span class="sub" id="who"></span> <button type="button" class="btn small hidden" id="signOut">Sign out</button></div>
+    </div>
+  </header>
+  <main style="max-width:1200px">
+    <section id="notConfigured" class="card hidden">
+      <h2>Not connected to a database yet</h2>
+      <p>Fill in <code>config/public.json</code> with your Supabase project URL and public (anon) key, then push. See <code>SETUP.md</code>.</p>
+    </section>
+    <section id="login" class="card center hidden">
+      <h2>Administrator sign in</h2>
+      <form id="loginForm">
+        <label>Email<input type="email" id="email" autocomplete="username" required></label>
+        <label>Password<input type="password" id="password" autocomplete="current-password" required></label>
+        <button class="btn primary wide" type="submit">Sign in</button>
+        <p class="hint" id="loginMsg"></p>
+      </form>
+    </section>
+    <section id="app" class="hidden">
+      <nav class="tabs" id="tabs"></nav>
+      <div id="view"></div>
+    </section>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

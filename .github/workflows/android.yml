@@ -1,0 +1,65 @@
+name: Build Android app
+
+on:
+  push:
+    branches: [main]
+    paths: ['apps/**', 'src/lib/**', 'config/public.json', 'capacitor.config.json', 'package*.json', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write   # to publish the APK as a GitHub release
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci
+      - run: npm test
+      - run: node scripts/build-apps.js
+      - run: npx cap add android
+      - name: Set version
+        run: |
+          sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"0.2.${{ github.run_number }}\"/" android/app/build.gradle
+          grep -E "versionCode|versionName" android/app/build.gradle
+      - name: Build APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            ./gradlew assembleRelease --no-daemon \
+              -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.keystore" \
+              -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias=simplybrewed \
+              -Pandroid.injected.signing.key.password="$KEYSTORE_PASSWORD"
+            cp app/build/outputs/apk/release/app-release.apk ../simply-brewed-staff.apk
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 secret not set: building a debug APK (staff must uninstall before each update)."
+            ./gradlew assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk ../simply-brewed-staff.apk
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simply-brewed-staff-apk
+          path: simply-brewed-staff.apk
+      - name: Publish download link
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android-latest --yes --cleanup-tag || true
+          gh release create android-latest simply-brewed-staff.apk \
+            --title "Staff app (Android) – build ${{ github.run_number }}" \
+            --notes "Latest Simply Brewed staff app. Download simply-brewed-staff.apk on the phone and open it to install." \
+            --latest=false

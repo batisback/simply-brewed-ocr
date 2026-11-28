@@ -1,0 +1,44 @@
+name: Deploy database and server functions
+
+on:
+  push:
+    branches: [main]
+    paths: ['supabase/**', 'src/lib/**', 'src/backend/**', '.github/workflows/supabase.yml']
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check secrets
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ] || [ -z "$PROJECT_REF" ] || [ -z "$SUPABASE_DB_PASSWORD" ]; then
+            echo "::warning::Supabase secrets not set yet (see SETUP.md). Skipping deployment."
+            echo "SKIP=1" >> "$GITHUB_ENV"
+          fi
+      - uses: actions/setup-node@v4
+        if: env.SKIP != '1'
+        with:
+          node-version: 22
+          cache: npm
+      - if: env.SKIP != '1'
+        run: npm ci && npm test
+      - uses: supabase/setup-cli@v1
+        if: env.SKIP != '1'
+        with:
+          version: latest
+      - if: env.SKIP != '1'
+        run: node scripts/sync-functions.js
+      - if: env.SKIP != '1'
+        run: supabase link --project-ref "$PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+      - name: Apply database changes
+        if: env.SKIP != '1'
+        run: supabase db push --password "$SUPABASE_DB_PASSWORD"
+      - name: Deploy server functions
+        if: env.SKIP != '1'
+        run: supabase functions deploy --project-ref "$PROJECT_REF"
